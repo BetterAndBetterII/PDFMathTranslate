@@ -14,12 +14,6 @@ import requests
 import xinference_client
 from azure.ai.translation.text import TextTranslationClient
 from azure.core.credentials import AzureKeyCredential
-from tencentcloud.common import credential
-from tencentcloud.tmt.v20180321.models import (
-    TextTranslateRequest,
-    TextTranslateResponse,
-)
-from tencentcloud.tmt.v20180321.tmt_client import TmtClient
 
 from pdf2zh.cache import TranslationCache
 from pdf2zh.config import ConfigManager
@@ -765,6 +759,19 @@ class TencentTranslator(BaseTranslator):
     ):
         self.set_envs(envs)
         super().__init__(lang_in, lang_out, model)
+        # Import lazily so an incompatible or missing tencentcloud SDK does not
+        # break importing pdf2zh.translator (see #1167).
+        try:
+            from tencentcloud.common import credential
+            from tencentcloud.tmt.v20180321.models import TextTranslateRequest
+            from tencentcloud.tmt.v20180321.tmt_client import TmtClient
+        except ImportError as e:
+            raise ImportError(
+                "The Tencent translator requires an importable "
+                "`tencentcloud-sdk-python-tmt` package. If you hit a "
+                "'TextTranslateRequest' import error, install a compatible "
+                "version, e.g. `tencentcloud-sdk-python-tmt==3.1.121`."
+            ) from e
         try:
             cred = credential.DefaultCredentialProvider().get_credential()
         except EnvironmentError:
@@ -783,7 +790,7 @@ class TencentTranslator(BaseTranslator):
 
     def _translate_chunk(self, text):
         self.req.SourceText = text
-        resp: TextTranslateResponse = self.client.TextTranslate(self.req)
+        resp = self.client.TextTranslate(self.req)
         return resp.TargetText
 
     def do_translate(self, text):
